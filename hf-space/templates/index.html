@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HF Docker App</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      padding: 52px 44px;
+      width: 100%;
+      max-width: 460px;
+      text-align: center;
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .emoji { font-size: 3.2rem; margin-bottom: 14px; }
+
+    h2 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      color: rgba(255, 255, 255, 0.35);
+      font-size: 0.85rem;
+      margin-bottom: 36px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    input {
+      flex: 1;
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.07);
+      color: #fff;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input::placeholder { color: rgba(255, 255, 255, 0.25); }
+    input:focus { border-color: #a78bfa; }
+
+    button {
+      padding: 13px 22px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    button:hover  { opacity: 0.88; transform: translateY(-2px); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .output-box {
+      min-height: 54px;
+      padding: 15px 20px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: rgba(255, 255, 255, 0.5);
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.3s, color 0.3s;
+    }
+    .output-box.success { border-color: #34d399; color: #34d399; }
+    .output-box.error   { border-color: #f87171; color: #f87171; }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      display: none;
+    }
+    .spinner.show { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .health-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 24px;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      color: rgba(255, 255, 255, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    .health-badge:hover { color: #34d399; border-color: #34d399; }
+    .health-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="emoji">🤗</div>
+    <h2>Hugging Face Docker App</h2>
+    <p class="subtitle">FastAPI · Docker · Port 7860</p>
+
+    <div class="input-row">
+      <input
+        id="name"
+        type="text"
+        placeholder="Enter your name..."
+        maxlength="60"
+        onkeydown="if(event.key==='Enter') send()"
+        autofocus
+      />
+      <button id="btn" onclick="send()">Send</button>
+    </div>
+
+    <div class="output-box" id="output">
+      <span class="spinner" id="spinner"></span>
+      <span id="outputText">Response will appear here.</span>
+    </div>
+
+    <!-- Clicking this pings /health -->
+    <div class="health-badge" onclick="checkHealth()">
+      <span class="health-dot"></span>
+      <span id="healthText">Check /health</span>
+    </div>
+  </div>
+
+  <script>
+    async function send() {
+      const name      = document.getElementById('name').value.trim() || 'Guest';
+      const btn       = document.getElementById('btn');
+      const spinner   = document.getElementById('spinner');
+      const output    = document.getElementById('output');
+      const outputText = document.getElementById('outputText');
+
+      btn.disabled = true;
+      spinner.classList.add('show');
+      outputText.textContent = '';
+      output.className = 'output-box';
+
+      try {
+        const res  = await fetch('/api', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body:    JSON.stringify({ name })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Request failed');
+
+        outputText.textContent = data.response;
+        output.classList.add('success');
+      } catch (err) {
+        outputText.textContent = 'Error: ' + err.message;
+        output.classList.add('error');
+      } finally {
+        btn.disabled = false;
+        spinner.classList.remove('show');
+      }
+    }
+
+    async function checkHealth() {
+      const el = document.getElementById('healthText');
+      try {
+        const res  = await fetch('/health');
+        const data = await res.json();
+        el.textContent = 'Status: ' + data.status;
+      } catch {
+        el.textContent = 'Health check failed';
+      }
+      setTimeout(() => { el.textContent = 'Check /health'; }, 3000);
+    }
+  </script>
+</body>
+</html>
